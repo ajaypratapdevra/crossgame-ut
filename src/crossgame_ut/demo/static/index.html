@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrossGame-UT Demo</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1c1c1a; --muted: #6a6a64; --line: #e2e2dc;
+    --blue: #0072B2; --green: #009E73; --red: #D55E00; --amber: #E69F00; --soft-blue: #e8f2f9; --soft-red: #fbece3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141413; --card: #1d1d1b; --ink: #ecece6; --muted: #9a9a92; --line: #333330;
+      --blue: #4aa3d8; --green: #2fc29b; --red: #f08a4b; --amber: #f2b84b; --soft-blue: #182733; --soft-red: #33231a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 28px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 18px; margin: 36px 0 6px; }
+  p.sub { color: var(--muted); margin: 0 0 8px; max-width: 720px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+  .seg button { border: 0; background: transparent; color: var(--ink); padding: 8px 14px; cursor: pointer; font: inherit; }
+  .seg button.on { background: var(--blue); color: #fff; }
+  .seg button.on.naive { background: var(--red); }
+  button.btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 14px;
+               border-radius: 10px; cursor: pointer; font: inherit; }
+  button.btn:hover { border-color: var(--blue); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.primary:hover { filter: brightness(1.08); }
+  .day { margin-left: auto; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .card h3 { margin: 0 0 2px; font-size: 14px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+  .small { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  input[type=number] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+                       background: var(--bg); color: var(--ink); font: inherit; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; background: var(--soft-blue); color: var(--blue); }
+  .pill.warn { background: var(--soft-red); color: var(--red); }
+  ul.log { list-style: none; margin: 0; padding: 0; font-size: 13.5px; }
+  ul.log li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
+  ul.log li:last-child { border: 0; }
+  ul.log .d { color: var(--muted); min-width: 52px; }
+  ul.log .ok { color: var(--ink); } ul.log .err { color: var(--red); } ul.log .info { color: var(--muted); }
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  @media (max-width: 700px) { .cmp { grid-template-columns: 1fr; } }
+  .cmp .card.naive { border-top: 4px solid var(--red); } .cmp .card.ctrl { border-top: 4px solid var(--blue); }
+  .verdict { margin-top: 14px; font-size: 18px; font-weight: 600; }
+  .verdict b { color: var(--green); }
+  table { border-collapse: collapse; font-size: 13.5px; margin-top: 8px; }
+  td { padding: 3px 14px 3px 0; } td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  .hidden { display: none; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CrossGame-UT</h1>
+  <p class="sub">Two games, one wallet. Convert currency between them through a universal token (UT), then
+    unleash farming bots on a design with no controls and on one with the full set of controls.</p>
+
+  <h2>1. Try it</h2>
+  <p class="sub">You play both games. Selling burns currency in one game, buying mints it in the other, always through UT.
+    Switch to the naive design to see what the controls change.</p>
+  <div class="bar">
+    <div class="seg" id="modes">
+      <button data-mode="controlled" class="on">Controlled design</button>
+      <button data-mode="naive">Naive design</button>
+    </div>
+    <button class="btn" id="play">Play a day</button>
+    <button class="btn" id="next">Next day &rarr;</button>
+    <button class="btn" id="reset">Reset</button>
+    <span class="day" id="day">Day 0</span>
+  </div>
+
+  <div class="grid">
+    <div class="card" id="g-quest">
+      <h3>Quest Online</h3>
+      <div class="big"><span id="quest-bal">-</span> <span class="small">Gold</span></div>
+      <div class="small" id="quest-rate"></div>
+      <div class="row"><input type="number" id="quest-units" min="1" value="1000" aria-label="Gold to sell">
+        <button class="btn primary" id="sell">Sell &rarr; UT</button></div>
+    </div>
+    <div class="card">
+      <h3>Your wallet</h3>
+      <div class="big"><span id="ut">-</span> <span class="small">UT</span></div>
+      <div class="small"><span id="locked">0</span> UT locked &middot; <span id="cooldown" class="pill">ready</span></div>
+      <div class="small" style="margin-top:8px" id="rules"></div>
+      <div class="small" style="margin-top:8px">Ledger integrity: <b id="integrity">-</b></div>
+    </div>
+    <div class="card" id="g-arena">
+      <h3>Arena Clash</h3>
+      <div class="big"><span id="arena-bal">-</span> <span class="small">Gems</span></div>
+      <div class="small" id="arena-rate"></div>
+      <div class="row"><input type="number" id="arena-units" min="1" value="5" aria-label="Gems to buy">
+        <button class="btn primary" id="buy">Buy with UT</button></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h3>What just happened</h3>
+    <ul class="log" id="log"></ul>
+  </div>
+
+  <h2>2. Attack it</h2>
+  <p class="sub">Bots farm Quest Online at 5x a human's pace and cash everything into Arena Clash. The same bots run against
+    both designs from a fresh start. Value is counted at Arena Clash's store price.</p>
+  <div class="bar">
+    <label class="small">Bots <input type="number" id="bots" value="20" min="1" max="100" style="width:80px"></label>
+    <label class="small">Days <input type="number" id="days" value="14" min="1" max="30" style="width:80px"></label>
+    <button class="btn primary" id="attack">Run the same attack on both designs</button>
+    <span class="small hidden" id="running">Running...</span>
+  </div>
+  <div id="result" class="hidden">
+    <div class="cmp">
+      <div class="card naive"><h3>Naive design</h3>
+        <div class="big" id="naive-val">-</div><div class="small" id="naive-gems"></div>
+        <table id="naive-blocked"></table></div>
+      <div class="card ctrl"><h3>Controlled design</h3>
+        <div class="big" id="ctrl-val">-</div><div class="small" id="ctrl-gems"></div>
+        <table id="ctrl-blocked"></table></div>
+    </div>
+    <div class="card" style="margin-top:12px"><h3>Cumulative value extracted by bots</h3><div id="chart"></div></div>
+    <div class="verdict" id="verdict"></div>
+  </div>
+
+  <footer>Everything here runs against the real ledger code (double-entry, idempotent, signed mint orders).
+    The games are toys and the numbers are simulation assumptions, not predictions.</footer>
+</div>
+
+<script>
+let mode = "controlled";
+const $ = (id) => document.getElementById(id);
+const fmt = (n, d = 0) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d });
+
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  const data = await res.json();
+  if (!res.ok) { const e = new Error(data.message || data.error || "request failed"); e.data = data; throw e; }
+  return data;
+}
+
+function render(s) {
+  $("day").textContent = "Day " + s.day;
+  $("quest-bal").textContent = fmt(s.games.quest.balance);
+  $("arena-bal").textContent = fmt(s.games.arena.balance);
+  $("ut").textContent = fmt(s.ut_available, 3);
+  $("locked").textContent = fmt(s.ut_locked, 3);
+  $("integrity").textContent = s.integrity ? "all invariants hold" : "VIOLATION";
+  const cd = $("cooldown");
+  if (s.cooldown_days_left && s.cooldown_days_left > 0.01) { cd.textContent = "cooldown " + fmt(s.cooldown_days_left, 1) + " d"; cd.className = "pill warn"; }
+  else { cd.textContent = "ready to convert"; cd.className = "pill"; }
+  for (const g of ["quest", "arena"]) {
+    const x = s.games[g];
+    const budget = x.import_remaining === null ? "no import limit" : fmt(x.import_remaining) + " " + x.currency + " importable today";
+    $(g + "-rate").textContent = "rate " + fmt(100 * x.rate_vs_nominal, 1) + "% of nominal  |  " + budget;
+  }
+  const g = s.games.quest;
+  $("rules").textContent = mode === "controlled"
+    ? "Fee " + fmt(100 * g.fee, 0) + "%, 3-day cooldown, 2-day lock, per-conversion cap, daily import budget, dynamic rates."
+    : "No fee, no cooldown, no lock, no caps, no import budget, fixed rates.";
+  $("log").innerHTML = s.log.length ? s.log.map(e => `<li><span class="d">Day ${e.day}</span><span class="${e.kind}">${e.text}</span></li>`).join("")
+                                    : '<li><span class="info">Play a day, then sell some Gold.</span></li>';
+}
+
+async function act(path, extra = {}) {
+  try { render(await api(path, { mode, ...extra })); }
+  catch (e) { try { render(await api("/api/state?mode=" + mode)); } catch (_) {} }
+}
+
+document.querySelectorAll("#modes button").forEach(b => b.onclick = async () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll("#modes button").forEach(x => x.classList.remove("on", "naive"));
+  b.classList.add("on"); if (mode === "naive") b.classList.add("naive");
+  render(await api("/api/state?mode=" + mode));
+});
+$("play").onclick = () => act("/api/play");
+$("next").onclick = () => act("/api/next-day");
+$("reset").onclick = () => act("/api/reset");
+$("sell").onclick = () => act("/api/sell", { game: "quest", units: parseInt($("quest-units").value || "0", 10) });
+$("buy").onclick = () => act("/api/buy", { game: "arena", units: parseInt($("arena-units").value || "0", 10) });
+
+function blockedTable(el, blocked) {
+  const rows = Object.entries(blocked).sort((a, b) => b[1] - a[1]);
+  el.innerHTML = rows.length ? "<tr><td class='small' colspan='2'>Attempts refused by the ledger</td></tr>" +
+    rows.map(([k, v]) => `<tr><td>${k.replaceAll("_", " ")}</td><td class="n">${fmt(v)}</td></tr>`).join("")
+    : "<tr><td class='small'>No attempts refused</td></tr>";
+}
+
+function chart(naive, ctrl) {
+  const W = 920, H = 240, L = 52, R = 14, T = 30, B = 28;
+  const n = naive.length, max = Math.max(...naive, ...ctrl, 1);
+  const x = i => L + (W - L - R) * (n === 1 ? 0 : i / (n - 1)), y = v => T + (H - T - B) * (1 - v / max);
+  const line = (arr, color) => `<polyline fill="none" stroke="${color}" stroke-width="2.5" points="${arr.map((v, i) => x(i) + "," + y(v)).join(" ")}"/>`;
+  let grid = "";
+  for (let k = 0; k <= 4; k++) { const v = max * k / 4; grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; }
+  const xl = `<text x="${L}" y="${H - 6}">day 1</text><text x="${W - R}" y="${H - 6}" text-anchor="end">day ${n}</text>`;
+  const cn = getComputedStyle(document.documentElement).getPropertyValue("--red").trim();
+  const cc = getComputedStyle(document.documentElement).getPropertyValue("--blue").trim();
+  $("chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cumulative bot extraction, naive versus controlled">${grid}${xl}${line(naive, cn)}${line(ctrl, cc)}
+    <text x="${W - R - 4}" y="${y(naive[n - 1]) - 8}" text-anchor="end" style="fill:${cn}">naive</text>
+    <text x="${W - R - 4}" y="${y(ctrl[n - 1]) - 8}" text-anchor="end" style="fill:${cc}">controlled</text></svg>`;
+}
+
+$("attack").onclick = async () => {
+  $("running").classList.remove("hidden"); $("attack").disabled = true;
+  try {
+    const r = await api("/api/compare", { n_bots: parseInt($("bots").value, 10), days: parseInt($("days").value, 10) });
+    $("result").classList.remove("hidden");
+    $("naive-val").textContent = "₹" + fmt(r.naive.value_rs);
+    $("ctrl-val").textContent = "₹" + fmt(r.controlled.value_rs);
+    $("naive-gems").textContent = fmt(r.naive.gems) + " Gems extracted";
+    $("ctrl-gems").textContent = fmt(r.controlled.gems) + " Gems extracted";
+    blockedTable($("naive-blocked"), r.naive.blocked); blockedTable($("ctrl-blocked"), r.controlled.blocked);
+    chart(r.naive.daily_value_rs, r.controlled.daily_value_rs);
+    $("verdict").innerHTML = `${r.n_bots} bots over ${r.days} days: the controls cut extraction by <b>${fmt(r.reduction_pct, 1)}%</b>.`;
+  } finally { $("running").classList.add("hidden"); $("attack").disabled = false; }
+};
+
+api("/api/state?mode=" + mode).then(render);
+</script>
+</body>
+</html>
