@@ -114,8 +114,8 @@
   <p class="sub">Bots farm Quest Online at 5x a human's pace and cash everything into Arena Clash. The same bots run against
     both designs from a fresh start. Value is counted at Arena Clash's store price.</p>
   <div class="bar">
-    <label class="small">Bots <input type="number" id="bots" value="20" min="1" max="100" style="width:80px"></label>
-    <label class="small">Days <input type="number" id="days" value="14" min="1" max="30" style="width:80px"></label>
+    <label class="small">Bots <input type="number" id="bots" value="20" min="1" max="40" style="width:80px"></label>
+    <label class="small">Days <input type="number" id="days" value="14" min="1" max="20" style="width:80px"></label>
     <button class="btn primary" id="attack">Run the same attack on both designs</button>
     <span class="small hidden" id="running">Running...</span>
   </div>
@@ -144,7 +144,7 @@ const fmt = (n, d = 0) => Number(n).toLocaleString("en-IN", { maximumFractionDig
 async function api(path, body) {
   const res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
   const data = await res.json();
-  if (!res.ok) { const e = new Error(data.message || data.error || "request failed"); e.data = data; throw e; }
+  if (!res.ok) { const e = new Error(data.message || (data.detail ? "Invalid request (try Reset)" : data.error) || "request failed"); e.data = data; throw e; }
   return data;
 }
 
@@ -171,22 +171,33 @@ function render(s) {
                                     : '<li><span class="info">Play a day, then sell some Gold.</span></li>';
 }
 
-async function act(path, extra = {}) {
-  try { render(await api(path, { mode, ...extra })); }
-  catch (e) { try { render(await api("/api/state?mode=" + mode)); } catch (_) {} }
+const history = { controlled: [], naive: [] };   // accepted actions; the server replays them to rebuild the state
+
+async function step(action) {
+  const data = await api("/api/step", { mode, history: history[mode], action: action || null });
+  if (action && data.accepted) history[mode].push(action);
+  render(data.state);
+}
+
+async function act(action) {
+  if ((action.type === "sell" || action.type === "buy") && !(action.units > 0)) {
+    $("log").innerHTML = '<li><span class="err">Enter a positive number of units.</span></li>'; return;
+  }
+  try { await step(action); }
+  catch (e) { $("log").innerHTML = '<li><span class="err">' + e.message + '</span></li>'; }
 }
 
 document.querySelectorAll("#modes button").forEach(b => b.onclick = async () => {
   mode = b.dataset.mode;
   document.querySelectorAll("#modes button").forEach(x => x.classList.remove("on", "naive"));
   b.classList.add("on"); if (mode === "naive") b.classList.add("naive");
-  render(await api("/api/state?mode=" + mode));
+  try { await step(null); } catch (e) { $("log").innerHTML = '<li><span class="err">' + e.message + '</span></li>'; }
 });
-$("play").onclick = () => act("/api/play");
-$("next").onclick = () => act("/api/next-day");
-$("reset").onclick = () => act("/api/reset");
-$("sell").onclick = () => act("/api/sell", { game: "quest", units: parseInt($("quest-units").value || "0", 10) });
-$("buy").onclick = () => act("/api/buy", { game: "arena", units: parseInt($("arena-units").value || "0", 10) });
+$("play").onclick = () => act({ type: "play" });
+$("next").onclick = () => act({ type: "next_day" });
+$("reset").onclick = async () => { history[mode] = []; try { await step(null); } catch (e) {} };
+$("sell").onclick = () => act({ type: "sell", game: "quest", units: parseInt($("quest-units").value, 10) });
+$("buy").onclick = () => act({ type: "buy", game: "arena", units: parseInt($("arena-units").value, 10) });
 
 function blockedTable(el, blocked) {
   const rows = Object.entries(blocked).sort((a, b) => b[1] - a[1]);
@@ -225,7 +236,7 @@ $("attack").onclick = async () => {
   } finally { $("running").classList.add("hidden"); $("attack").disabled = false; }
 };
 
-api("/api/state?mode=" + mode).then(render);
+step(null);
 </script>
 </body>
 </html>

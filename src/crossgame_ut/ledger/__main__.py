@@ -1,4 +1,4 @@
-"""Run the API: ``ut-ledger --db ut_ledger.db --port 8000`` (needs the ``api`` extra)."""
+"""Run the API: ``ut-ledger --db ut_ledger.db --port 8000``."""
 
 from __future__ import annotations
 

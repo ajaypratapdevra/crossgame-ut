@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UT_DB=/data/ut_ledger.db
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
-RUN pip install --no-cache-dir ".[api]" && mkdir /data
+RUN pip install --no-cache-dir . && mkdir /data
 
 VOLUME /data
 EXPOSE 8000

@@ -1,4 +1,4 @@
-"""``ut-demo``: serve the interactive demo on http://127.0.0.1:8001 (needs the ``api`` extra)."""
+"""``ut-demo``: serve the interactive demo on http://127.0.0.1:8001."""
 
 from __future__ import annotations
 

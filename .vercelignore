@@ -1,0 +1,9 @@
+docs
+notebooks
+tests
+examples
+.github
+Dockerfile
+Makefile
+*.db
+.venv

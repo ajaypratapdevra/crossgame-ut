@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import random
+import shutil
 import tempfile
 import uuid
 from collections import Counter
@@ -56,6 +57,10 @@ class World:
         self.log: list[dict] = []
         self.add_player("you", start_at_target=True)
         self._snapshot()
+
+    def close(self) -> None:
+        """Remove this world's temporary ledger database."""
+        shutil.rmtree(self._dir, ignore_errors=True)
 
     # ---------------------------------------------------------------- population
     def add_player(self, who: str, start_at_target: bool = False) -> None:
@@ -141,9 +146,51 @@ class World:
                 "integrity": self.svc.verify_integrity()["ok"]}
 
 
+def apply(w: World, action: dict) -> None:
+    """Run one player action. Raises LedgerError or DemoError if the action is refused."""
+    kind = action.get("type")
+    if kind == "play":
+        w.play_day()
+    elif kind == "next_day":
+        w.next_day()
+    elif kind in ("sell", "buy"):
+        game, units = action.get("game"), action.get("units")
+        if game not in GAMES or not isinstance(units, int) or units <= 0:
+            raise DemoError("a sell or buy needs a game and a positive number of units")
+        (w.sell if kind == "sell" else w.buy)("you", game, units)
+    else:
+        raise DemoError(f"unknown action {kind!r}")
+
+
+def replay(mode: str, history: list[dict]) -> World:
+    """Rebuild a world by replaying accepted actions.
+
+    The world is deterministic (fixed seed, controllable clock), so the same history always
+    gives the same state. That keeps the demo stateless, which is what serverless hosting needs.
+    """
+    w = World(mode)
+    try:
+        for action in history:
+            try:
+                apply(w, action)
+            except (LedgerError, DemoError):
+                pass                      # a refused action never changed state, so skipping is exact
+    except BaseException:
+        w.close()
+        raise
+    return w
+
+
 def run_attack(mode: str, n_bots: int, days: int, seed: int = 1) -> dict:
     """Farming bots grind Game A (Gold) and cash into Game B (Gems) against a fresh world."""
     w = World(mode, seed)
+    try:
+        return _attack(w, mode, n_bots, days, seed)
+    finally:
+        w.close()
+
+
+def _attack(w: World, mode: str, n_bots: int, days: int, seed: int) -> dict:
     quest, arena = GAMES["quest"], GAMES["arena"]
     bots = [f"bot{i}" for i in range(n_bots)]
     for b in bots:

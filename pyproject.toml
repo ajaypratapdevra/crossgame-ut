@@ -11,13 +11,14 @@ requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = [
   "numpy>=1.26",
-  "pandas>=2.0",
-  "matplotlib>=3.8",
+  "fastapi>=0.110",
+  "pydantic>=2.5",
+  "uvicorn>=0.27",
 ]
 
 [project.optional-dependencies]
-api = ["fastapi>=0.110", "uvicorn>=0.27", "pydantic>=2.5"]
-dev = ["tabulate", "pytest>=8", "httpx>=0.27", "ruff>=0.4", "fastapi>=0.110", "uvicorn>=0.27", "pydantic>=2.5"]
+sim = ["pandas>=2.0", "matplotlib>=3.8", "tabulate"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.4", "pandas>=2.0", "matplotlib>=3.8", "tabulate"]
 
 [project.scripts]
 ut-sim = "crossgame_ut.sim.cli:main"

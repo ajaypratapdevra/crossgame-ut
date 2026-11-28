@@ -52,6 +52,16 @@ Two toy games share one wallet on the **real ledger code**. Convert currency you
 
 With 20 bots over 14 days, the naive design leaks about 6,500 rupees of value and the controlled design about 320 (-95%). Refused attempts are listed by rule (cooldown, cap, import budget).
 
+### Deploy it on Vercel
+
+The demo is stateless (the browser keeps the action list and the server replays it on the real ledger), so it runs on serverless hosting.
+
+1. Push this repo to GitHub.
+2. On vercel.com choose **Add New, Project**, import `crossgame-ut`, keep Framework Preset **Other**, leave the build command empty, and click **Deploy**.
+3. Or from a terminal: `npm i -g vercel && vercel --prod`.
+
+`api/index.py` exposes the app, `vercel.json` routes every path to it, and `requirements.txt` lists only the three runtime dependencies. The attack comparison is capped at 40 bots and 20 days to stay inside the function time limit. The persistent ledger service (`ut-ledger`) needs a real disk and is not meant for Vercel; use the Dockerfile on Render, Railway or Fly for that.
+
 ## Rules enforced
 
 | Rule | Purpose |
@@ -103,9 +113,9 @@ flowchart LR
 ```bash
 git clone https://github.com/ajaypratapdevra/crossgame-ut.git && cd crossgame-ut
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev]"           # use ".[sim]" if you only want the simulator + plots
 
-pytest                                  # 61 tests (rules, concurrency, fuzz, API, demo, simulator)
+pytest                                  # 67 tests (rules, concurrency, fuzz, API, demo, simulator)
 ut-demo                                 # interactive demo at http://127.0.0.1:8001
 ut-sim reproduce --out docs             # re-run every experiment, rewrite figures + docs/results.md
 python examples/demo_two_games.py       # walk through every rule against the ledger
@@ -152,7 +162,7 @@ Errors are JSON with a stable `error` code (`cooldown_active`, `cap_exceeded`, `
 
 ## Testing
 
-61 tests cover the rate math, every ledger rule, idempotent replay, 16-thread concurrency (one execution per key, no overspend, import budget respected), a 600-step randomized fuzz that re-checks all invariants, the HTTP layer, the demo, and qualitative simulator regressions (bot extraction at least 10x lower with controls, deterministic seeds, rate slew limit). I also broke the cooldown, the negative-balance check and the import budget on purpose, and the suite failed each time.
+67 tests cover the rate math, every ledger rule, idempotent replay, 16-thread concurrency (one execution per key, no overspend, import budget respected), a 600-step randomized fuzz that re-checks all invariants, the HTTP layer, the demo, and qualitative simulator regressions (bot extraction at least 10x lower with controls, deterministic seeds, rate slew limit). I also broke the cooldown, the negative-balance check and the import budget on purpose, and the suite failed each time.
 
 ## Limitations
 
