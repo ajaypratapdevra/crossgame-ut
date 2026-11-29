@@ -1,6 +1,7 @@
 # CrossGame-UT
 
 **A cross-game universal-token economy: an agent-based simulator and a double-entry ledger service that enforce the same rules.**
+<img width="1604" height="914" alt="image" src="https://github.com/user-attachments/assets/2a9b790d-5c3e-4f2c-bfac-005ab7669ff1" />
 
 ![python](https://img.shields.io/badge/python-3.10%2B-blue) ![tests](https://img.shields.io/badge/tests-61%20passing-brightgreen) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
