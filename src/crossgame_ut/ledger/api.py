@@ -44,6 +44,13 @@ class ConvertIn(BaseModel):
     allow_partial: bool = False
 
 
+class SwapIn(BaseModel):
+    from_game: str
+    to_game: str
+    units: int = Field(gt=0, description="how much of the destination currency to receive")
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
 def create_app(db_path: str | None = None, rules: Rules | None = None, admin_key: str | None = None,
                clock: Callable[[], float] | None = None, service: LedgerService | None = None) -> FastAPI:
     svc = service or LedgerService(db_path or os.environ.get("UT_DB", "ut_ledger.db"), rules,
@@ -104,6 +111,16 @@ def create_app(db_path: str | None = None, rules: Rules | None = None, admin_key
     def buy(wallet_id: str, body: ConvertIn, x_game_key: str | None = Header(default=None)):
         svc.authenticate_game(body.game_id, x_game_key)
         return svc.buy(wallet_id, body.game_id, body.units, body.idempotency_key, body.allow_partial)
+
+    @app.get("/swap/quote")
+    def swap_quote(from_game: str, to_game: str, units: int):
+        return svc.quote_swap(from_game, to_game, units)
+
+    @app.post("/wallets/{wallet_id}/swap")
+    def swap(wallet_id: str, body: SwapIn, x_game_key: str | None = Header(default=None)):
+        """Authenticated as the source game, which has already deducted the amount it will get quoted."""
+        svc.authenticate_game(body.from_game, x_game_key)
+        return svc.swap(wallet_id, body.from_game, body.to_game, body.units, body.idempotency_key)
 
     @app.get("/audit/integrity")
     def integrity(x_admin_key: str | None = Header(default=None)):

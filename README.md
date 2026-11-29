@@ -32,7 +32,7 @@ Two simulated games (A: easy and inflating, B: scarce and stable), 4,000 players
 2. **The per-account cooldown does most of the work.** Removing it alone brings extraction back 4x and cuts real players' fill rate to 95%. The per-conversion cap and the daily import budget come next. The fee, dynamic rates and the UT lock had no visible effect on bot extraction in this model; their role is stability and arbitrage resistance, which this simulation does not test.
 3. **Security costs convenience.** A 3-day cooldown reduces real players' conversion volume by about 25% compared with no cooldown, so the cooldown length is a product decision.
 4. **Player benefit is small.** Cross-game conversion reduces F2P unmet demand by about one percentage point, and developers give up about 2% of store revenue because converted currency replaces some purchases. Conversion is a convenience feature, not a fix for the F2P gap.
-5. **The UT pile-up is mostly behavioural, and the obvious fix does not work.** Unspent UT reaches about 50,000 Rs-equivalent by day 180, which is a liability. Expiring *idle* UT barely helps, because players who keep selling never go idle. Age-based expiry works but costs real players 10% to 45% of their conversion volume depending on the window. Most of the pile comes from simulated players selling with nothing to buy: if they sell only when they need something, it falls about 95% with no change in buy fill rate. The product implication is an atomic "swap" at the point of need (see [`docs/DESIGN.md`](docs/DESIGN.md), section 5b).
+5. **The UT pile-up is mostly behavioural, and the obvious fix does not work.** Unspent UT reaches about 50,000 Rs-equivalent by day 180, which is a liability. Expiring *idle* UT barely helps, because players who keep selling never go idle. Age-based expiry works but costs real players 10% to 45% of their conversion volume depending on the window. Most of the pile comes from simulated players selling with nothing to buy: if they sell only when they need something, it falls about 95% with no change in buy fill rate. The product implication is an atomic "swap" at the point of need, which the ledger and demo now implement (see [`docs/DESIGN.md`](docs/DESIGN.md), section 5b). A swap never puts UT in a wallet, so there is nothing to pile up; the simulator comparison for it is still to do.
 
 ![Ablation](docs/figures/ablation.png)
 ![Cooldown tradeoff](docs/figures/cooldown_tradeoff.png)
@@ -118,7 +118,7 @@ git clone https://github.com/ajaypratapdevra/crossgame-ut.git && cd crossgame-ut
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"           # use ".[sim]" if you only want the simulator + plots
 
-pytest                                  # 67 tests (rules, concurrency, fuzz, API, demo, simulator)
+pytest                                  # 80 tests (rules, concurrency, fuzz, API, demo, simulator)
 ut-demo                                 # interactive demo at http://127.0.0.1:8001
 ut-sim reproduce --out docs             # re-run every experiment, rewrite figures + docs/results.md
 python examples/demo_two_games.py       # walk through every rule against the ledger
@@ -159,13 +159,15 @@ Docker: `docker build -t crossgame-ut . && docker run -p 8000:8000 -e UT_ADMIN_K
 | GET | `/wallets/{id}` | none | Available and locked UT, cooldown state |
 | POST | `/wallets/{id}/sell` | game | Game currency -> UT |
 | POST | `/wallets/{id}/buy` | game | UT -> game currency; returns a signed mint order |
+| GET | `/swap/quote` | none | How much of currency A a swap into N units of currency B costs |
+| POST | `/wallets/{id}/swap` | source game | Currency A -> currency B in one atomic step; no UT held; returns a signed mint order |
 | GET | `/audit/integrity`, `/audit/system` | admin | Recompute and check every invariant |
 
 Errors are JSON with a stable `error` code (`cooldown_active`, `cap_exceeded`, `import_budget_exceeded`, `insufficient_funds`, and so on).
 
 ## Testing
 
-67 tests cover the rate math, every ledger rule, idempotent replay, 16-thread concurrency (one execution per key, no overspend, import budget respected), a 600-step randomized fuzz that re-checks all invariants, the HTTP layer, the demo, and qualitative simulator regressions (bot extraction at least 10x lower with controls, deterministic seeds, rate slew limit). I also broke the cooldown, the negative-balance check and the import budget on purpose, and the suite failed each time.
+80 tests cover the rate math, every ledger rule, idempotent replay, 16-thread concurrency (one execution per key, no overspend, import budget respected), a 600-step randomized fuzz that re-checks all invariants, the HTTP layer, the demo, and qualitative simulator regressions (bot extraction at least 10x lower with controls, deterministic seeds, rate slew limit). I also broke the cooldown, the negative-balance check and the import budget on purpose, and the suite failed each time.
 
 ## Limitations
 
@@ -177,11 +179,12 @@ Read these before quoting any number.
 - **The ledger cannot see inside a game.** It trusts the game server to deduct currency before calling `sell` and to honour signed mint orders. A compromised game server is out of scope.
 - **Wallet authentication is not implemented.** Wallet endpoints are open and the game key is the only credential. A real deployment needs player authentication.
 - **SQLite and a single node.** The schema is plain SQL and ports to PostgreSQL, but that port is not done. The Docker image was written but not built in the development environment.
-- **The ledger has no expiry or swap operation yet.** The simulator shows the trade-offs; the ledger implementation is on the roadmap.
+- **The ledger has no expiry operation yet.** The simulator shows the trade-offs; the swap operation is built (it removes the idle-UT problem by construction), but the simulator does not model swaps yet, so its effect on the pile-up is argued, not measured.
 
 ## Roadmap
 
-- Atomic swap operation (sell and buy in one step) and optional long-window token expiry in the ledger
+- Model swaps in the simulator and measure the pile-up and conversion volume against the two-step flow
+- Optional long-window token expiry in the ledger
 - Net-flow-aware rate controller (react to the direction of conversions, not only money supply)
 - Behavioural bot detection feeding per-wallet limits
 - PostgreSQL backend with `SELECT ... FOR UPDATE`

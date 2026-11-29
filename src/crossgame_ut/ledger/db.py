@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS balances (
 
 CREATE TABLE IF NOT EXISTS transfers (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind         TEXT NOT NULL,                             -- sell | buy | release
+    kind         TEXT NOT NULL,                             -- sell | buy | swap | release
     wallet_id    TEXT,
     game_id      TEXT,
     idem_key     TEXT,

@@ -107,6 +107,15 @@
   .integrity { margin-top: 12px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
   .integrity .ok { color: var(--ut); font-weight: 600; } .integrity .bad { color: var(--bad); font-weight: 600; }
 
+  /* swap */
+  .swap { margin-top: 16px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; align-items: center; border-color: rgba(143,123,255,.4); }
+  .swap h2 { font: 700 20px var(--display); color: var(--text); margin: 0 0 6px; }
+  .swap p { margin: 0; color: var(--muted); font-size: 14.5px; max-width: 52ch; }
+  .dir { display: inline-flex; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; }
+  .dir button { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px; cursor: pointer; font: 600 13.5px var(--body); }
+  .dir button[aria-pressed="true"] { background: var(--gem); color: #120a40; }
+  .btn.swapbtn { background: var(--ut); border-color: var(--ut); color: #06231a; width: 100%; }
+
   /* feed */
   .feed { margin-top: 16px; }
   .feed h2 { margin-bottom: 8px; }
@@ -151,6 +160,7 @@
   .fly { position: fixed; z-index: 30; width: 28px; height: 28px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 18px currentColor; }
 
   @media (max-width: 900px) {
+    .swap { grid-template-columns: 1fr; }
     .stage { grid-template-columns: 1fr; gap: 0; }
     .link { flex-direction: row; padding: 10px 0; } .link svg { transform: rotate(90deg); }
     .lanes, .steps { grid-template-columns: 1fr; }
@@ -239,6 +249,19 @@
     </div>
   </div>
 
+  <div class="card swap" id="swap">
+    <div>
+      <h2>Or swap in one step</h2>
+      <p>Skip the middle step. The ledger burns one currency and mints the other in a single move, so no UT is left sitting in your wallet. Same fee and cooldown, but nothing to hoard.</p>
+    </div>
+    <div>
+      <div class="dir" role="group" aria-label="Swap direction"><button id="dir-arena" aria-pressed="true">Gold to Gems</button><button id="dir-quest" aria-pressed="false">Gems to Gold</button></div>
+      <div class="field"><input type="number" id="swap-units" min="1" step="1" value="5" inputmode="numeric" aria-label="Amount to receive"></div>
+      <div class="quote" id="swap-quote" style="margin-top:8px"></div>
+      <button class="btn swapbtn" id="swapgo">Swap</button>
+    </div>
+  </div>
+
   <div class="card feed">
     <h2>Activity</h2>
     <ul id="log" aria-live="polite"></ul>
@@ -279,7 +302,7 @@
 <div id="toast" role="status"></div>
 
 <script>
-let mode = "controlled", last = null, busy = false, triedBlocked = false;
+let swapTo = "arena", mode = "controlled", last = null, busy = false, triedBlocked = false;
 const $ = (id) => document.getElementById(id);
 const fmt = (n, d = 0) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d });
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -327,6 +350,14 @@ function updateQuotes() {
   $("arena-quote").innerHTML = a > 0 ? `Costs about <b>${fmt(a * g.arena.ask, 3)} UT</b>.` : "Enter how many Gems to buy.";
 }
 
+function updateSwap() {
+  if (!last) return;
+  const to = swapTo, from = to === "arena" ? "quest" : "arena", g = last.games, n = parseInt($("swap-units").value, 10);
+  $("swapgo").textContent = "Swap " + g[from].currency + " for " + g[to].currency;
+  $("swap-units").setAttribute("aria-label", g[to].currency + " to receive");
+  $("swap-quote").innerHTML = n > 0 ? `You pay about <b>${fmt(Math.ceil(n * g[to].ask / g[from].bid))} ${g[from].currency}</b> for ${fmt(n)} ${g[to].currency}.` : "Enter how much you want to receive.";
+}
+
 function guideText() {
   const h = history[mode], n = (t) => h.filter(x => x.type === t).length;
   const sold = n("sell") > 0, bought = n("buy") > 0, plays = n("play"), skips = n("next_day");
@@ -361,7 +392,7 @@ function render(s) {
   $("log").innerHTML = s.log.length ? s.log.map(e => `<li><span class="d">Day ${e.day}</span><span class="${e.kind}">${e.text}</span></li>`).join("")
     : '<li><span class="info">Nothing yet. Press Play a day to start earning.</span></li>';
   $("guide-text").innerHTML = guideText();
-  updateQuotes();
+  updateQuotes(); updateSwap();
 }
 
 async function step(action) {
@@ -373,12 +404,13 @@ async function step(action) {
 
 async function act(action) {
   if (busy) return;
-  if ((action.type === "sell" || action.type === "buy") && !(action.units > 0)) { toast("Enter a whole number above zero.", "err"); return; }
+  if ((action.type === "sell" || action.type === "buy" || action.type === "swap") && !(action.units > 0)) { toast("Enter a whole number above zero.", "err"); return; }
   busy = true;
   try {
     const d = await step(action);
     if (d.accepted) {
       if (action.type === "sell") { fly($("g-quest"), $("vault"), "#f5b544"); toast(mode === "naive" ? "Sold. No lock here, the UT is ready now." : "Sold. The UT is locked for 2 days.", "ok"); }
+      if (action.type === "swap") { const from = action.game === "arena" ? "g-quest" : "g-arena"; fly($(from), $("g-" + action.game), "#7cf0c9"); toast("Swapped in one step. No UT left over.", "ok"); }
       if (action.type === "buy") { fly($("vault"), $("g-arena"), "#8f7bff"); toast("Bought " + fmt(action.units) + " Gems.", "ok"); }
     } else { if (d.error && d.error.error === "cooldown_active") triedBlocked = true; toast(d.error.message, "err"); $("guide-text").innerHTML = guideText(); }
   } catch (e) { toast(e.message, "err"); }
@@ -396,6 +428,10 @@ $("reset").onclick = () => { history[mode] = []; triedBlocked = false; step(null
 $("sell").onclick = () => act({ type: "sell", game: "quest", units: parseInt($("quest-units").value, 10) });
 $("buy").onclick = () => act({ type: "buy", game: "arena", units: parseInt($("arena-units").value, 10) });
 $("quest-units").oninput = $("arena-units").oninput = updateQuotes;
+function setDir(to) { swapTo = to; $("dir-arena").setAttribute("aria-pressed", to === "arena"); $("dir-quest").setAttribute("aria-pressed", to === "quest"); updateSwap(); }
+$("dir-arena").onclick = () => setDir("arena"); $("dir-quest").onclick = () => setDir("quest");
+$("swap-units").oninput = updateSwap;
+$("swapgo").onclick = () => act({ type: "swap", game: swapTo, units: parseInt($("swap-units").value, 10) });
 document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { if (last) { $("quest-units").value = Math.max(1, Math.floor(last.games.quest.balance * parseFloat(b.dataset.q))); updateQuotes(); } });
 document.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { if (!last) return; const ask = last.games.arena.ask;
   $("arena-units").value = b.dataset.a === "max" ? Math.max(1, Math.floor(last.ut_available / ask)) : b.dataset.a; updateQuotes(); });

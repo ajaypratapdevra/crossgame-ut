@@ -116,11 +116,11 @@ Unspent UT accumulates (about 50,000 Rs-equivalent by day 180 in the headline sc
 2. **Age-based expiry (each unit of UT expires N days after it becomes spendable, oldest spent first): works, at a real cost.** It cuts the float (60 days: 29,150; 30 days: 17,234) and flattens growth, and it has no effect on bots, who spend immediately. But real players lose value: 10% of their conversion volume at 120 days, 31% at 60 days, 45% at 30 days. "Use it or lose it" on value players earned is a trust problem; if used, prefer a long window with warnings.
 3. **The pile-up is mostly behavioural.** In the model, players sell surplus with a 30% daily chance even when they have nothing to buy. Cutting that chance to 0 (sell only when you need something) reduces the float by about 95% (55,770 to 2,664) while real buy fill rate and F2P unmet demand do not change. Whether real players behave like the 30% case is unknown and is the first thing to measure in a pilot.
 
-**Implication for the product.** Offer conversion as a single atomic "swap" at the point of need (spend Game A currency on a Game B item) rather than as a separate "sell into a wallet" step, so players rarely hold UT at all. Keep expiry as an optional long-window safety net. The ledger does not implement expiry yet because the data says the swap design matters more.
+**Implication for the product.** Offer conversion as a single atomic "swap" at the point of need (spend Game A currency on a Game B item) rather than as a separate "sell into a wallet" step, so players rarely hold UT at all. Keep expiry as an optional long-window safety net. The ledger now implements the swap (`LedgerService.swap`, `POST /wallets/{id}/swap`): one transfer burns the source currency, mints the destination currency and routes the UT through the issuer and fee sink, so a wallet never holds UT. The caller asks for N units of the destination currency and the ledger charges the smallest source amount that pays for them, which keeps rounding dust under one source unit. Cooldown, links, the source-side cap and the destination-side import budget all apply. It does not implement expiry yet because the data says the swap design matters more.
 
 ## 6. Extensions
 
-1. An atomic swap operation (sell and buy in one step) to avoid players holding UT; optional long-window age-based expiry in the ledger (lot-level FIFO accounting).
+1. Model swaps in the simulator to measure their effect on the pile-up; optional long-window age-based expiry in the ledger (lot-level FIFO accounting).
 2. A rate controller that reacts to net conversion flows.
 3. An adaptive bot (multi-wallet, human-like timing) and a rate-manipulation attacker.
 4. PostgreSQL, wallet authentication, and an SDK for a real engine.

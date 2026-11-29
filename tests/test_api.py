@@ -75,3 +75,20 @@ def test_quote_exposes_spread_and_budget(client):
     q = client.get("/games/B/quote").json()
     assert q["bid"] < q["rate"] < q["ask"]
     assert q["import_budget_today"] == 20
+
+
+def test_swap_over_http(client, clock):
+    keys = _bootstrap(client)
+    q = client.get("/swap/quote", params=dict(from_game="A", to_game="B", units=10))
+    assert q.status_code == 200
+    r = client.post("/wallets/w1/swap", headers={"X-Game-Key": keys["A"]},
+                    json=dict(from_game="A", to_game="B", units=10, idempotency_key="sw1"))
+    assert r.status_code == 200 and r.json()["units_in"] == q.json()["units_in"]
+    assert verify_order(keys["B"], r.json()["mint_order"])
+    denied = client.post("/wallets/w1/swap", headers={"X-Game-Key": keys["B"]},     # not the source game's key
+                         json=dict(from_game="A", to_game="B", units=5, idempotency_key="sw2"))
+    assert denied.status_code == 401
+    again = client.post("/wallets/w1/swap", headers={"X-Game-Key": keys["A"]},
+                        json=dict(from_game="A", to_game="B", units=5, idempotency_key="sw3"))
+    assert again.status_code == 429 or again.json()["error"] == "cooldown_active"
+    assert client.get("/audit/integrity", headers=ADMIN).json()["ok"] is True

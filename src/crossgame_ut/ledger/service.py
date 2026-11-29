@@ -254,6 +254,32 @@ class LedgerService:
         return int(row["units"]) if row else 0
 
     # ------------------------------------------------------------------ conversions
+    @staticmethod
+    def _replay(conn, wallet_id: str, idem_key: str, req_hash: str) -> dict | None:
+        prior = conn.execute("SELECT request_hash, response FROM transfers WHERE wallet_id=? AND idem_key=?",
+                             (wallet_id, idem_key)).fetchone()
+        if prior is None:
+            return None
+        if prior["request_hash"] != req_hash:
+            raise IdempotencyConflict("idempotency key reused with a different request")
+        return {**json.loads(prior["response"]), "replayed": True}
+
+    def _check_eligible(self, conn, wallet_id: str, now: float, game_ids: list[str]) -> dict[str, sqlite3.Row]:
+        """Links, minimum games and cooldown. Returns the wallet's link for each requested game."""
+        r = self.rules
+        links = conn.execute("SELECT game_id, game_account_id FROM links WHERE wallet_id=?", (wallet_id,)).fetchall()
+        by_game = {x["game_id"]: x for x in links}
+        for gid in game_ids:
+            if gid not in by_game:
+                raise NotLinked(f"wallet has no linked account in {gid!r}")
+        if len(links) < r.min_games_linked:
+            raise NotLinked(f"wallet must be linked to at least {r.min_games_linked} games to convert")
+        last = self._wallet(conn, wallet_id)["last_convert_at"]
+        if last is not None and now - last < r.cooldown_days * DAY:
+            wait = r.cooldown_days * DAY - (now - last)
+            raise CooldownActive(f"cooldown active, retry in {wait / 3600:.1f}h", retry_after_seconds=wait)
+        return by_game
+
     def sell(self, wallet_id: str, game_id: str, units: int, idem_key: str) -> dict:
         """Game currency -> UT. The game server must already have deducted ``units`` from the player."""
         return self._convert("sell", wallet_id, game_id, units, idem_key, False)
@@ -274,27 +300,15 @@ class LedgerService:
 
         with closing(self._conn()) as conn, tx(conn):
             self._wallet(conn, wallet_id)
-            prior = conn.execute("SELECT request_hash, response FROM transfers WHERE wallet_id=? AND idem_key=?",
-                                 (wallet_id, idem_key)).fetchone()
-            if prior is not None:
-                if prior["request_hash"] != req_hash:
-                    raise IdempotencyConflict("idempotency key reused with a different request")
-                return {**json.loads(prior["response"]), "replayed": True}
+            replayed = self._replay(conn, wallet_id, idem_key, req_hash)
+            if replayed is not None:
+                return replayed
 
             self._release_due(conn, wallet_id, now)
             g = self._game(conn, game_id)
 
             # --- eligibility: links, cooldown, cap ---
-            links = conn.execute("SELECT game_id, game_account_id FROM links WHERE wallet_id=?", (wallet_id,)).fetchall()
-            mine = next((x for x in links if x["game_id"] == game_id), None)
-            if mine is None:
-                raise NotLinked(f"wallet has no linked account in {game_id!r}")
-            if len(links) < r.min_games_linked:
-                raise NotLinked(f"wallet must be linked to at least {r.min_games_linked} games to convert")
-            last = self._wallet(conn, wallet_id)["last_convert_at"]
-            if last is not None and now - last < r.cooldown_days * DAY:
-                wait = r.cooldown_days * DAY - (now - last)
-                raise CooldownActive(f"cooldown active, retry in {wait / 3600:.1f}h", retry_after_seconds=wait)
+            mine = self._check_eligible(conn, wallet_id, now, [game_id])[game_id]
             if r.cap_days is not None and units > r.cap_days * g["income_ref"]:
                 raise CapExceeded(f"max {int(r.cap_days * g['income_ref'])} units per conversion",
                                   max_units=int(r.cap_days * g["income_ref"]))
@@ -348,6 +362,94 @@ class LedgerService:
                 order["signature"] = _sign(g["secret"], order)
                 response.update(units=units, ut_spent=cost / UT_SCALE, fee_ut=fee / UT_SCALE, mint_order=order)
 
+            conn.execute("UPDATE wallets SET last_convert_at=? WHERE id=?", (now, wallet_id))
+            conn.execute("UPDATE transfers SET response=? WHERE id=?", (json.dumps(response), tid))
+            return response
+
+    # ------------------------------------------------------------------ swap
+    def _swap_amounts(self, src: sqlite3.Row, dst: sqlite3.Row, units_out: int) -> dict:
+        """Smallest source amount that pays for ``units_out`` of the destination currency, in integer micro-UT."""
+        fee = self.rules.fee
+        _, ask_dst = spread_prices(dst["rate"], fee)
+        bid_src, _ = spread_prices(src["rate"], fee)
+        cost = math.ceil(units_out * ask_dst * UT_SCALE - 1e-9)           # micro-UT the buy leg needs
+        units_in = max(1, math.ceil(cost / (bid_src * UT_SCALE) - 1e-9))
+        while math.floor(units_in * bid_src * UT_SCALE + 1e-9) < cost:    # guard against float rounding
+            units_in += 1
+        gross_sell = math.ceil(units_in * src["rate"] * UT_SCALE - 1e-9)
+        gain = math.floor(units_in * bid_src * UT_SCALE + 1e-9)
+        gross_buy = math.floor(units_out * dst["rate"] * UT_SCALE + 1e-9)
+        return {"units_in": units_in, "units_out": units_out, "cost": cost, "gain": gain,
+                "gross_sell": gross_sell, "gross_buy": gross_buy}
+
+    def quote_swap(self, from_game: str, to_game: str, units_out: int) -> dict:
+        """How much of ``from_game``'s currency a swap into ``units_out`` of ``to_game``'s currency costs."""
+        if isinstance(units_out, bool) or not isinstance(units_out, int) or units_out <= 0:
+            raise InvalidRequest("units must be a positive integer")
+        if from_game == to_game:
+            raise InvalidRequest("a swap needs two different games")
+        with closing(self._conn()) as conn:
+            src, dst = self._game(conn, from_game), self._game(conn, to_game)
+        a = self._swap_amounts(src, dst, units_out)
+        return {"from_game": from_game, "to_game": to_game, "units_in": a["units_in"], "units_out": units_out,
+                "fee_ut": (a["gross_sell"] - a["gross_buy"]) / UT_SCALE}
+
+    def swap(self, wallet_id: str, from_game: str, to_game: str, units_out: int, idem_key: str) -> dict:
+        """Game A currency -> game B currency in one atomic step; the UT never reaches the wallet.
+
+        The caller asks for ``units_out`` of the destination currency. The ledger works out the smallest source
+        amount that pays for it (``units_in``, which the source game must already have deducted) and returns a
+        signed mint order for the destination game. Cooldown, links, the per-conversion cap (on the source side)
+        and the import budget (on the destination side) all apply. Because no UT is ever held, there is no UT
+        lock and nothing is left over; rounding dust goes to the fee sink.
+        """
+        if isinstance(units_out, bool) or not isinstance(units_out, int) or units_out <= 0:
+            raise InvalidRequest("units must be a positive integer")
+        if from_game == to_game:
+            raise InvalidRequest("a swap needs two different games")
+        if not idem_key or len(idem_key) > 128:
+            raise InvalidRequest("idempotency key is required (max 128 chars)")
+        r, now = self.rules, self.clock()
+        req_hash = hashlib.sha256(json.dumps(["swap", from_game, to_game, units_out]).encode()).hexdigest()
+
+        with closing(self._conn()) as conn, tx(conn):
+            self._wallet(conn, wallet_id)
+            replayed = self._replay(conn, wallet_id, idem_key, req_hash)
+            if replayed is not None:
+                return replayed
+            src, dst = self._game(conn, from_game), self._game(conn, to_game)
+            links = self._check_eligible(conn, wallet_id, now, [from_game, to_game])
+            a = self._swap_amounts(src, dst, units_out)
+            if r.cap_days is not None and a["units_in"] > r.cap_days * src["income_ref"]:
+                raise CapExceeded(f"max {int(r.cap_days * src['income_ref'])} units per conversion",
+                                  max_units=int(r.cap_days * src["income_ref"]))
+            budget = self._budget_units(dst["faucet_ema"])
+            if budget is not None:
+                remaining = max(budget - self._import_used(conn, to_game, now), 0)
+                if units_out > remaining:
+                    raise ImportBudgetExceeded(f"daily import budget for {to_game!r} has {remaining} units left",
+                                               remaining=remaining)
+
+            cur = conn.execute("INSERT INTO transfers(kind, wallet_id, game_id, idem_key, request_hash, created_at) "
+                               "VALUES ('swap',?,?,?,?,?)", (wallet_id, from_game, idem_key, req_hash, now))
+            tid = cur.lastrowid
+            fees_and_dust = a["gross_sell"] - a["gross_buy"]               # everything the sink keeps
+            self._post(conn, tid, [
+                (f"sys:g:{from_game}:ext", f"G:{from_game}", -a["units_in"]),
+                (f"sys:g:{from_game}:burned", f"G:{from_game}", a["units_in"]),
+                ("sys:ut:issuer", "UT", a["gross_buy"] - a["gross_sell"]),
+                ("sys:ut:fee_sink", "UT", fees_and_dust),
+                (f"sys:g:{to_game}:ext", f"G:{to_game}", units_out),
+                (f"sys:g:{to_game}:minted", f"G:{to_game}", -units_out)])
+            conn.execute("INSERT INTO import_usage(game_id, day, units) VALUES (?,?,?) "
+                         "ON CONFLICT(game_id, day) DO UPDATE SET units = units + excluded.units",
+                         (to_game, int(now // DAY), units_out))
+            order = {"order_id": tid, "game_id": to_game, "game_account_id": links[to_game]["game_account_id"],
+                     "units": units_out, "issued_at": now}
+            order["signature"] = _sign(dst["secret"], order)
+            response = {"transfer_id": tid, "kind": "swap", "wallet_id": wallet_id, "from_game": from_game,
+                        "to_game": to_game, "units_in": a["units_in"], "units_out": units_out,
+                        "fee_ut": fees_and_dust / UT_SCALE, "mint_order": order, "replayed": False}
             conn.execute("UPDATE wallets SET last_convert_at=? WHERE id=?", (now, wallet_id))
             conn.execute("UPDATE transfers SET response=? WHERE id=?", (json.dumps(response), tid))
             return response

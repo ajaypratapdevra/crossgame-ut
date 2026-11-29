@@ -138,3 +138,22 @@ def test_compare_endpoint(client):
 def test_attack_size_is_capped(client):
     assert client.post("/api/compare", json={"n_bots": 41, "days": 10}).status_code == 422
     assert client.post("/api/compare", json={"n_bots": 10, "days": 21}).status_code == 422
+
+
+def test_swap_is_one_step_and_leaves_no_ut(client):
+    history = [PLAY, PLAY, PLAY]
+    out = step(client, "controlled", history, {"type": "swap", "game": "arena", "units": 5})
+    assert out["accepted"]
+    st = out["state"]
+    assert st["ut_available"] == 0 and st["ut_locked"] == 0 and st["integrity"] is True
+    before = step(client, "controlled", history)["state"]["games"]
+    assert st["games"]["arena"]["balance"] == before["arena"]["balance"] + 5
+    assert st["games"]["quest"]["balance"] < before["quest"]["balance"]
+    history.append({"type": "swap", "game": "arena", "units": 5})
+    blocked = step(client, "controlled", history, {"type": "swap", "game": "arena", "units": 5})
+    assert blocked["accepted"] is False and blocked["error"]["error"] == "cooldown_active"
+
+
+def test_swap_needs_enough_balance(client):
+    out = step(client, "naive", [], {"type": "swap", "game": "quest", "units": 10**6})
+    assert out["accepted"] is False

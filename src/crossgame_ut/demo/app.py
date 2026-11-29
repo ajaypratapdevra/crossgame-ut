@@ -21,7 +21,7 @@ MAX_HISTORY = 300
 
 
 class ActionIn(BaseModel):
-    type: Literal["play", "next_day", "sell", "buy"]
+    type: Literal["play", "next_day", "sell", "buy", "swap"]
     game: Literal["quest", "arena"] | None = None
     units: int | None = Field(default=None, gt=0, le=10**9)
 

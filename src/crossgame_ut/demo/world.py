@@ -122,6 +122,26 @@ class World:
         self._log("ok", f"Bought {order['units']} {cur} for {r['ut_spent']:.3f} UT (fee {r['fee_ut']:.3f}).")
         return r
 
+    def swap(self, who: str, to_game: str, units_out: int) -> dict:
+        """Gold <-> Gems in one atomic step: the source game deducts first, the ledger returns a mint order."""
+        from_game = next(g for g in GAMES if g != to_game)
+        src, dst = GAMES[from_game]["currency"], GAMES[to_game]["currency"]
+        units_in = self.svc.quote_swap(from_game, to_game, units_out)["units_in"]
+        if units_in > self.bal[from_game][who]:
+            raise DemoError(f"that swap needs {units_in} {src} and you have {int(self.bal[from_game][who])}")
+        self.bal[from_game][who] -= units_in
+        try:
+            r = self.svc.swap(who, from_game, to_game, units_out, uuid.uuid4().hex)
+        except LedgerError:
+            self.bal[from_game][who] += units_in
+            raise
+        order = r["mint_order"]
+        if not verify_order(self.secrets[to_game], order):
+            raise DemoError("mint order failed signature check")
+        self.bal[to_game][who] += order["units"]
+        self._log("ok", f"Swapped {r['units_in']} {src} for {order['units']} {dst} in one step (fee {r['fee_ut']:.3f} UT, no UT left over).")
+        return r
+
     def _log(self, kind: str, text: str) -> None:
         self.log.append({"kind": kind, "text": text, "day": self.day})
         del self.log[:-60]
@@ -153,6 +173,11 @@ def apply(w: World, action: dict) -> None:
         w.play_day()
     elif kind == "next_day":
         w.next_day()
+    elif kind == "swap":
+        game, units = action.get("game"), action.get("units")
+        if game not in GAMES or not isinstance(units, int) or units <= 0:
+            raise DemoError("a swap needs a destination game and a positive number of units")
+        w.swap("you", game, units)
     elif kind in ("sell", "buy"):
         game, units = action.get("game"), action.get("units")
         if game not in GAMES or not isinstance(units, int) or units <= 0:
