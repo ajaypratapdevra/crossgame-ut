@@ -21,6 +21,8 @@ jobs:
       - run: pip install -e ".[dev]" tabulate
       - run: ruff check .
       - run: pytest
+      - name: Run the game-integration example
+        run: python examples/integrate_game.py
       - name: Reproduce results (smoke test)
         run: ut-sim reproduce --out /tmp/results --quick
 

@@ -118,7 +118,7 @@ git clone https://github.com/ajaypratapdevra/crossgame-ut.git && cd crossgame-ut
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"           # use ".[sim]" if you only want the simulator + plots
 
-pytest                                  # 80 tests (rules, concurrency, fuzz, API, demo, simulator)
+pytest                                  # 88 tests (rules, concurrency, fuzz, API, demo, simulator)
 ut-demo                                 # interactive demo at http://127.0.0.1:8001
 ut-sim reproduce --out docs             # re-run every experiment, rewrite figures + docs/results.md
 python examples/demo_two_games.py       # walk through every rule against the ledger
@@ -167,7 +167,7 @@ Errors are JSON with a stable `error` code (`cooldown_active`, `cap_exceeded`, `
 
 ## Testing
 
-80 tests cover the rate math, every ledger rule, idempotent replay, 16-thread concurrency (one execution per key, no overspend, import budget respected), a 600-step randomized fuzz that re-checks all invariants, the HTTP layer, the demo, and qualitative simulator regressions (bot extraction at least 10x lower with controls, deterministic seeds, rate slew limit). I also broke the cooldown, the negative-balance check and the import budget on purpose, and the suite failed each time.
+88 tests cover the rate math, every ledger rule, idempotent replay, 16-thread concurrency (one execution per key, no overspend, import budget respected), a 600-step randomized fuzz that re-checks all invariants, the HTTP layer, the demo, and qualitative simulator regressions (bot extraction at least 10x lower with controls, deterministic seeds, rate slew limit). I also broke the cooldown, the negative-balance check and the import budget on purpose, and the suite failed each time.
 
 ## Limitations
 
@@ -197,14 +197,15 @@ src/crossgame_ut/
   core/      shared rate rules
   sim/       simulator, experiments, plots, CLI
   ledger/    double-entry service, SQLite schema, FastAPI app
+  sdk.py     client library for game servers (stdlib only)
   demo/      interactive demo: two toy games on the real ledger
 tests/       pytest suite
 docs/        DESIGN.md, results.md, figures/
-examples/    runnable ledger walkthrough
+examples/    ledger walkthrough and a real-HTTP game integration (integrate_game.py)
 notebooks/   the original single-file Colab version with executed outputs
 ```
 
-More detail: [`docs/DESIGN.md`](docs/DESIGN.md).
+More detail: [`docs/DESIGN.md`](docs/DESIGN.md). Connecting a game: [`docs/INTEGRATION.md`](docs/INTEGRATION.md).
 
 ## License
 
