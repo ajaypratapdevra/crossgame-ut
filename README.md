@@ -3,7 +3,7 @@
 **A cross-game universal-token economy: an agent-based simulator and a double-entry ledger service that enforce the same rules.**
 <img width="1604" height="914" alt="image" src="https://github.com/user-attachments/assets/2a9b790d-5c3e-4f2c-bfac-005ab7669ff1" />
 
-![python](https://img.shields.io/badge/python-3.10%2B-blue) ![tests](https://img.shields.io/badge/tests-61%20passing-brightgreen) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
+![python](https://img.shields.io/badge/python-3.10%2B-blue) [![CI](https://github.com/ajaypratapdevra/crossgame-ut/actions/workflows/ci.yml/badge.svg)](https://github.com/ajaypratapdevra/crossgame-ut/actions/workflows/ci.yml) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 Players of different games can convert value between games through a single **universal token (UT)**, with no cash, no crypto and no player-to-player trading. Each game keeps **one** convertible currency, and every conversion goes `game currency -> UT -> game currency`.
 
@@ -45,6 +45,8 @@ Two simulated games (A: easy and inflating, B: scarce and stable), 4,000 players
 pip install -e ".[dev]"
 ut-demo            # http://127.0.0.1:8001
 ```
+
+**Live demo:** https://crossgame-ut-demo.vercel.app
 
 Two toy games share one wallet on the **real ledger code**. Convert currency yourself (cooldown, lock and fees are visible), then run the same farming bots against a naive design and the controlled design:
 

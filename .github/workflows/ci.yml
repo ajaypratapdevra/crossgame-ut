@@ -23,3 +23,19 @@ jobs:
       - run: pytest
       - name: Reproduce results (smoke test)
         run: ut-sim reproduce --out /tmp/results --quick
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the ledger image
+        run: docker build -t ut-ledger .
+      - name: Start it and check it answers
+        run: |
+          docker run -d --name ut -p 8000:8000 -e UT_ADMIN_KEY=ci-test-key ut-ledger
+          for i in $(seq 1 20); do
+            if curl -fs http://localhost:8000/health >/dev/null; then echo "healthy"; exit 0; fi
+            sleep 1
+          done
+          docker logs ut
+          exit 1
