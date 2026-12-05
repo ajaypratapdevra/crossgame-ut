@@ -86,3 +86,27 @@ UT expires N days after it becomes spendable; oldest UT is spent first. `UT_expi
 |          0.1  |          34831.7  |                   377.17 |             99.46 |                24.99 |                 151.85 |
 |          0.03 |          16462.2  |                   276.77 |             99.4  |                25.03 |                 158.98 |
 |          0    |           2400.19 |                   201.12 |             99.41 |                25.06 |                 156.78 |
+
+## One-step swap versus two-step conversion (5% bots)
+
+A swap converts one game's surplus into the other game's shortage in a single step, so no UT is ever held. Same fee, cooldown, cap and import budget as the controlled two-step design.
+
+| design                        |   UT_float_Rs_end |   real_conversion_Rs/day |   real_buy_fill_% |   F2P_unmet_demand_% |   bot_extracted_Rs/day |   fees_burned_Rs/day |   invariant_violations |
+|:------------------------------|------------------:|-------------------------:|------------------:|---------------------:|-----------------------:|---------------------:|-----------------------:|
+| two-step (as modelled)        |          53796.3  |                   480.76 |             99.41 |                24.96 |                 156.37 |                24.15 |                      0 |
+| two-step, sell only at need   |           2400.19 |                   201.12 |             99.41 |                25.06 |                 156.78 |                14.73 |                      0 |
+| one-step swap                 |              0    |                   258.16 |             99.09 |                24.75 |                 233.12 |                20.87 |                      0 |
+| one-step swap, 5-day cooldown |              0    |                   212.33 |             99.53 |                24.89 |                 141.54 |                14.07 |                      0 |
+
+## How long must a swap cooldown be? (5% bots)
+
+A swap uses one cooldown where sell-then-buy uses two, so at the same 3 days bots cycle faster. The two-step design lets bots take about 156 Rs/day; this shows where the swap matches it.
+
+|   swap_cooldown_days |   bot_extracted_Rs/day |   real_buy_fill_% |   real_conversion_Rs/day |   F2P_unmet_demand_% |
+|---------------------:|-----------------------:|------------------:|-------------------------:|---------------------:|
+|                    3 |                 233.12 |             99.09 |                   258.16 |                24.75 |
+|                    4 |                 176.06 |             99.24 |                   234.52 |                24.83 |
+|                    5 |                 141.54 |             99.53 |                   212.33 |                24.89 |
+|                    6 |                 118.32 |             99.66 |                   194.12 |                24.94 |
+|                    7 |                 102.6  |             99.66 |                   178.67 |                24.99 |
+|                    9 |                  79.37 |             99.79 |                   154.91 |                25.06 |

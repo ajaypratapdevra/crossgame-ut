@@ -34,6 +34,8 @@ def reproduce(out: Path, seeds: int = 3, quick: bool = False) -> dict:
     bots = ex.sweep_bots(seeds=seeds_small) if not quick else None
     exp_tbl, exp_traj = ex.sweep_expiry(seeds=seeds_small) if not quick else (None, None)
     sell_tbl = ex.sweep_sell_behavior(seeds=seeds_small) if not quick else None
+    swap_tbl, swap_traj = ex.compare_swap(seeds=seeds_small) if not quick else (None, None)
+    swap_cd = ex.sweep_swap_cooldown(seeds=seeds_small) if not quick else None
 
     plots.fig_supply(results, figs)
     plots.fig_bots(table, figs)
@@ -44,6 +46,7 @@ def reproduce(out: Path, seeds: int = 3, quick: bool = False) -> dict:
         plots.fig_bot_scaling(bots, figs)
         plots.fig_expiry(exp_tbl, exp_traj, figs)
         plots.fig_sell_behavior(sell_tbl, figs)
+        plots.fig_swap(swap_tbl, swap_traj, figs)
 
     drift = worst_case_drift(0.01, CONTROLLED["cooldown"])
     lines = [
@@ -66,9 +69,17 @@ def reproduce(out: Path, seeds: int = 3, quick: bool = False) -> dict:
                   "`UT_expired_real_Rs/day` is value real players lose.", "", _md(exp_tbl),
                   "", "## UT pile-up: is it caused by players selling with nothing to buy? (5% bots)", "",
                   "`p_sell_idle` is the daily chance a player sells surplus when they have nothing to buy.", "",
-                  _md(sell_tbl)]
+                  _md(sell_tbl),
+                  "", "## One-step swap versus two-step conversion (5% bots)", "",
+                  "A swap converts one game's surplus into the other game's shortage in a single step, so no UT is "
+                  "ever held. Same fee, cooldown, cap and import budget as the controlled two-step design.", "",
+                  _md(swap_tbl),
+                  "", "## How long must a swap cooldown be? (5% bots)", "",
+                  "A swap uses one cooldown where sell-then-buy uses two, so at the same 3 days bots cycle faster. "
+                  "The two-step design lets bots take about 156 Rs/day; this shows where the swap matches it.", "",
+                  _md(swap_cd)]
     (out / "results.md").write_text("\n".join(lines) + "\n")
-    return {"table": table, "ablation": abl, "cooldown": cd, "bots": bots, "expiry": exp_tbl, "sell": sell_tbl}
+    return {"table": table, "ablation": abl, "cooldown": cd, "bots": bots, "expiry": exp_tbl, "sell": sell_tbl, "swap": swap_tbl, "swap_cooldown": swap_cd}
 
 
 def main(argv=None) -> None:

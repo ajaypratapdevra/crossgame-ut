@@ -38,6 +38,7 @@ class Cfg:
     cap: float | None = None                # max units per conversion, in days of income
     imp_frac: float | None = None           # daily import budget as a fraction of the game's faucet
     expiry: int | None = None               # UT is burned this many days after it becomes spendable (oldest spent first)
+    swap: bool = False                      # convert only at the point of need, in one step; no UT is ever held
 
     # attack
     bot_mult: float = 5.0                   # bots farm this many times a normal player's income

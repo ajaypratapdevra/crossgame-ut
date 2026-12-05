@@ -129,6 +129,27 @@ def fig_expiry(table: pd.DataFrame, traj: dict, out: Path) -> Path:
     return _save(fig, out / "expiry_tradeoff.png")
 
 
+def fig_swap(tbl: pd.DataFrame, traj: dict, out: Path) -> Path:
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.2))
+    for (label, series), color in zip(traj.items(), [BLUE, GREEN, ORANGE, RED], strict=False):
+        ax[0].plot(series.values, color=color, label=label)
+    ax[0].set_title("UT outstanding")
+    ax[0].set_xlabel("day")
+    ax[0].set_ylabel("Rs-equivalent")
+    ax[0].legend(fontsize=8, frameon=False)
+    labels = [s.replace(", ", ",\n").replace(" (", "\n(") for s in tbl.index]
+    bars = ax[1].bar(labels, tbl["real_buy_fill_%"], color=[BLUE, GREEN, ORANGE, RED])
+    ax[1].bar_label(bars, fmt="%.1f%%", fontsize=8, padding=2)
+    ax[1].set_ylim(0, 105)
+    ax[1].set_title("Real players' buy fill rate")
+    ax[1].tick_params(axis="x", labelsize=8)
+    bars = ax[2].bar(labels, tbl["bot_extracted_Rs/day"], color=[BLUE, GREEN, ORANGE, RED])
+    ax[2].bar_label(bars, fmt="%.0f", fontsize=8, padding=2)
+    ax[2].set_title("Bot extraction (Rs/day)")
+    ax[2].tick_params(axis="x", labelsize=8)
+    return _save(fig, out / "swap_vs_two_step.png")
+
+
 def fig_sell_behavior(tbl: pd.DataFrame, out: Path) -> Path:
     fig, ax = plt.subplots(1, 2, figsize=(11, 3.8))
     labels = [f"{p:g}" for p in tbl.index]

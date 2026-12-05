@@ -100,7 +100,31 @@ def simulate(c: Cfg) -> pd.DataFrame:
         def capu(g, inc=inc):
             return (c.cap * inc[g]) if c.cap is not None else np.inf
 
-        if c.convert:
+        if c.convert and c.swap:
+            # ---- swap: spend the OTHER game's surplus on a shortage here, in one atomic step; no UT is held ----
+            for g in rng.permutation(G):
+                h = 1 - g
+                ok = (d - last >= c.cooldown) & both
+                per_unit = ask[g] / bid[h]                          # units of h's currency per unit of g's currency
+                surplus = np.maximum(bal[:, h] - c.hoard_days * inc[h], 0) * c.sell_frac
+                want = np.minimum(short0[:, g], surplus / per_unit) * real * ok
+                if g == 1:                                          # bots cash their Game A farm into Game B
+                    bot_out = np.minimum(bal[:, 0], capu(0)) / per_unit
+                    want = want + np.minimum(bot_out, capu(1)) * is_bot * ok
+                want = np.minimum(want, np.minimum(capu(g), capu(h) / per_unit))
+                budget = c.imp_frac * fa_ema[g] if c.imp_frac is not None else np.inf
+                R = want.sum()
+                got = want * (min(1.0, budget / R) if R > 0 else 1.0)
+                cost = got * per_unit
+                bal[:, h] -= cost
+                bal[:, g] += got * real
+                bot_extract += got[is_bot].sum() * sp[g]
+                conv_real += cost[real].sum() * sp[h] + got[real].sum() * sp[g]
+                real_req += want[real].sum()
+                real_got += got[real].sum()
+                fee_burn += (cost * (v[h] - bid[h]) + got * (ask[g] - v[g])).sum()
+                last[got > 0] = d
+        elif c.convert:
             # ---- buy: spend unlocked UT to mint currency in a game ----
             for g in rng.permutation(G):
                 ok = (d - last >= c.cooldown) & both

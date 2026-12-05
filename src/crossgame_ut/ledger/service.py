@@ -66,6 +66,9 @@ class Rules:
     slew: float = 0.01                # max relative rate change per snapshot
     dynamic: bool = True              # False pins every rate at its nominal value (the 'naive' design)
     min_games_linked: int = 2
+    # A swap does a sell and a buy in one conversion, so it spends one cooldown where the two-step flow spends two.
+    # Simulation says ~5 days keeps bot protection level with a 3-day two-step cooldown. None means "same as cooldown_days".
+    swap_cooldown_days: float | None = None
 
 
 def verify_order(secret: str, order: dict) -> bool:
@@ -264,7 +267,8 @@ class LedgerService:
             raise IdempotencyConflict("idempotency key reused with a different request")
         return {**json.loads(prior["response"]), "replayed": True}
 
-    def _check_eligible(self, conn, wallet_id: str, now: float, game_ids: list[str]) -> dict[str, sqlite3.Row]:
+    def _check_eligible(self, conn, wallet_id: str, now: float, game_ids: list[str],
+                        cooldown_days: float | None = None) -> dict[str, sqlite3.Row]:
         """Links, minimum games and cooldown. Returns the wallet's link for each requested game."""
         r = self.rules
         links = conn.execute("SELECT game_id, game_account_id FROM links WHERE wallet_id=?", (wallet_id,)).fetchall()
@@ -275,8 +279,9 @@ class LedgerService:
         if len(links) < r.min_games_linked:
             raise NotLinked(f"wallet must be linked to at least {r.min_games_linked} games to convert")
         last = self._wallet(conn, wallet_id)["last_convert_at"]
-        if last is not None and now - last < r.cooldown_days * DAY:
-            wait = r.cooldown_days * DAY - (now - last)
+        cd = (r.cooldown_days if cooldown_days is None else cooldown_days) * DAY
+        if last is not None and now - last < cd:
+            wait = cd - (now - last)
             raise CooldownActive(f"cooldown active, retry in {wait / 3600:.1f}h", retry_after_seconds=wait)
         return by_game
 
@@ -418,7 +423,7 @@ class LedgerService:
             if replayed is not None:
                 return replayed
             src, dst = self._game(conn, from_game), self._game(conn, to_game)
-            links = self._check_eligible(conn, wallet_id, now, [from_game, to_game])
+            links = self._check_eligible(conn, wallet_id, now, [from_game, to_game], r.swap_cooldown_days)
             a = self._swap_amounts(src, dst, units_out)
             if r.cap_days is not None and a["units_in"] > r.cap_days * src["income_ref"]:
                 raise CapExceeded(f"max {int(r.cap_days * src['income_ref'])} units per conversion",

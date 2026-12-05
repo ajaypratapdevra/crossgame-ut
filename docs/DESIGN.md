@@ -118,6 +118,26 @@ Unspent UT accumulates (about 50,000 Rs-equivalent by day 180 in the headline sc
 
 **Implication for the product.** Offer conversion as a single atomic "swap" at the point of need (spend Game A currency on a Game B item) rather than as a separate "sell into a wallet" step, so players rarely hold UT at all. Keep expiry as an optional long-window safety net. The ledger now implements the swap (`LedgerService.swap`, `POST /wallets/{id}/swap`): one transfer burns the source currency, mints the destination currency and routes the UT through the issuer and fee sink, so a wallet never holds UT. The caller asks for N units of the destination currency and the ledger charges the smallest source amount that pays for them, which keeps rounding dust under one source unit. Cooldown, links, the source-side cap and the destination-side import budget all apply. It does not implement expiry yet because the data says the swap design matters more.
 
+## 5c. Testing the swap: it fixes the pile-up and quietly weakens the cooldown
+
+The swap (burn currency A and mint currency B in one transfer, so no UT is held) was added to the simulator and compared against the two-step flow, with the same fee, cap, import budget and 5% bots (`sweep` in `docs/results.md`).
+
+| design | UT outstanding (day 180) | real buy fill | bot extraction (Rs/day) |
+|---|---:|---:|---:|
+| two-step, as modelled | 53,796 | 99.4% | 156 |
+| two-step, sell only at need | 2,400 | 99.4% | 157 |
+| one-step swap, 3-day cooldown | 0 | 99.1% | **233** |
+| one-step swap, 5-day cooldown | 0 | 99.5% | 142 |
+
+Two results, one of them unwelcome:
+
+1. **The swap removes the pile-up outright at no visible cost to real players.** UT outstanding is zero by construction and the buy fill rate is unchanged.
+2. **At the same 3-day cooldown it lets bots extract 49% more.** A sell-then-buy is two conversions and so spends two cooldowns before a bot can go again; a swap does the same job in one. Bot throughput roughly rises by the ratio.
+
+The fix is a longer cooldown for swaps. The sweep shows 5 days brings extraction to 142 Rs/day, below the two-step design's 156, while real players' fill rate stays at 99.5%. The ledger therefore has `Rules.swap_cooldown_days` (default: same as `cooldown_days`; recommended 5 when swaps are offered).
+
+What this does not show: real players convert less often under a 5-day swap cooldown (about 212 versus 258 Rs/day of conversion volume at 3 days), and the model assumes players swap only at the moment of need. Players who want to bank UT for later are not modelled.
+
 ## 6. Extensions
 
 1. Model swaps in the simulator to measure their effect on the pile-up; optional long-window age-based expiry in the ledger (lot-level FIFO accounting).

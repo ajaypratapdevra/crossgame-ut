@@ -87,6 +87,40 @@ def sweep_sell_behavior(p_idle=(0.3, 0.1, 0.03, 0.0), seeds=(0, 1), bot_frac: fl
     return pd.DataFrame(rows).set_index("p_sell_idle").round(2)
 
 
+def compare_swap(seeds=(0, 1), bot_frac: float = 0.05):
+    """Two-step conversion (sell into a wallet, buy later) versus a one-step swap at the point of need.
+
+    Returns (summary table, daily UT-float trajectories keyed by label).
+    """
+    variants = {
+        "two-step (as modelled)": CONTROLLED,
+        "two-step, sell only at need": {**CONTROLLED, "p_sell_idle": 0.0},
+        "one-step swap": {**CONTROLLED, "swap": True},
+        "one-step swap, 5-day cooldown": {**CONTROLLED, "swap": True, "cooldown": 5},
+    }
+    rows, traj = [], {}
+    for label, params in variants.items():
+        df = run_many(Cfg(**params, bot_frac=bot_frac), seeds)
+        s = summarize(df)
+        traj[label] = df.groupby("day").ut_float.mean()
+        rows.append({"design": label, "UT_float_Rs_end": s["UT_float_Rs_end"],
+                     "real_conversion_Rs/day": s["real_conversion_Rs/day"], "real_buy_fill_%": s["real_buy_fill_%"],
+                     "F2P_unmet_demand_%": s["F2P_unmet_demand_%"], "bot_extracted_Rs/day": s["bot_extracted_Rs/day"],
+                     "fees_burned_Rs/day": s["fees_burned_Rs/day"], "invariant_violations": s["invariant_violations"]})
+    return pd.DataFrame(rows).set_index("design").round(2), traj
+
+
+def sweep_swap_cooldown(days=(3, 4, 5, 6, 7, 9), seeds=(0, 1), bot_frac: float = 0.05) -> pd.DataFrame:
+    """A swap spends one cooldown where sell-then-buy spends two. How long must the swap cooldown be?"""
+    rows = []
+    for cd in days:
+        s = summarize(run_many(Cfg(**{**CONTROLLED, "swap": True, "cooldown": cd}, bot_frac=bot_frac), seeds))
+        rows.append({"swap_cooldown_days": cd, "bot_extracted_Rs/day": s["bot_extracted_Rs/day"],
+                     "real_buy_fill_%": s["real_buy_fill_%"], "real_conversion_Rs/day": s["real_conversion_Rs/day"],
+                     "F2P_unmet_demand_%": s["F2P_unmet_demand_%"]})
+    return pd.DataFrame(rows).set_index("swap_cooldown_days").round(2)
+
+
 def sweep_bots(fracs=(0.0, 0.02, 0.05, 0.10, 0.20), seeds=(0, 1)) -> pd.DataFrame:
     """How the two designs scale as the bot population grows."""
     rows = []

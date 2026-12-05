@@ -128,3 +128,22 @@ def test_swap_keeps_every_invariant_under_random_use(world, clock):
     report = svc.verify_integrity()
     assert report["ok"], report["problems"]
     assert svc.system_report()["ut_in_wallets"] == 0
+
+
+def test_swap_can_have_its_own_longer_cooldown(make_service, clock):
+    from crossgame_ut.ledger import Rules
+    svc = make_service(Rules(swap_cooldown_days=5.0))
+    svc.register_game("A", "Alpha", nominal=0.005, target_supply=5000, income_ref=1000)
+    svc.register_game("B", "Beta", nominal=0.08, target_supply=250, income_ref=50)
+    svc.snapshot("A", 0, 5000, 4000)
+    svc.snapshot("B", 0, 250, 200)
+    svc.create_wallet("w1")
+    svc.link_account("w1", "A", "a1")
+    svc.link_account("w1", "B", "b1")
+    svc.swap("w1", "A", "B", 5, "k1")
+    clock.advance(days=4)
+    with pytest.raises(CooldownActive):
+        svc.swap("w1", "A", "B", 5, "k2")                            # 4 days is not enough for a swap
+    svc.sell("w1", "A", 100, "k3")                                   # but the ordinary 3-day cooldown still governs sells
+    clock.advance(days=5)
+    svc.swap("w1", "A", "B", 5, "k4")

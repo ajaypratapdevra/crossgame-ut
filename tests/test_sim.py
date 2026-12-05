@@ -83,3 +83,15 @@ def test_pile_up_is_driven_by_selling_with_nothing_to_buy():
     chatty = simulate(Cfg(**base, p_sell_idle=0.3, seed=0))
     needy = simulate(Cfg(**base, p_sell_idle=0.0, seed=0))
     assert needy.ut_float.iloc[-1] < 0.3 * chatty.ut_float.iloc[-1]
+
+
+def test_swap_mode_holds_no_ut_and_keeps_invariants():
+    df = simulate(Cfg(days=60, n_real=800, **CONTROLLED, swap=True, bot_frac=0.05, seed=2))
+    assert df.ut_float.max() == 0 and df.violation.sum() == 0
+    assert df.conv_real.sum() > 0 and df.real_fill.dropna().min() > 0.8
+
+
+def test_swap_off_by_default_changes_nothing():
+    a = simulate(Cfg(days=40, n_real=500, **CONTROLLED, seed=3))
+    b = simulate(Cfg(days=40, n_real=500, **CONTROLLED, swap=False, seed=3))
+    assert a.equals(b)
